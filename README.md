@@ -1,9 +1,11 @@
 # Volatility Forecasting & Value-at-Risk Backtesting
 
-A self-contained empirical study of daily volatility on the S&P 500 (2000 → today):
-from the stylized facts of equity returns, through a walk-forward forecasting contest
-between EWMA, the GARCH family and HAR, to formal Value-at-Risk backtests — including
-the case where the winner of the forecasting contest fails the risk test.
+A study of how well different models predict day-to-day risk in the S&P 500
+(2000 → today). Three notebooks walk through: what stock market volatility
+actually looks like, a head-to-head forecasting comparison between classic
+models (EWMA, the GARCH family, HAR), and a test of whether those forecasts
+hold up as *risk* models — including the case where the best forecaster
+fails the risk test.
 
 ![One-day 99% VaR: EWMA vs GJR-t with filtered historical simulation](figures/var_backtest.png)
 
@@ -11,42 +13,48 @@ the case where the winner of the forecasting contest fails the risk test.
 
 | Notebook | Question it answers |
 |---|---|
-| [`01_stylized_facts.ipynb`](notebooks/01_stylized_facts.ipynb) | What must a volatility model explain? Fat tails (t-fit ν ≈ 3), volatility clustering (ACF of \|r\| significant for 100+ lags), the leverage effect, and why the Parkinson high–low range beats squared returns as a variance proxy. |
-| [`02_volatility_models.ipynb`](notebooks/02_volatility_models.ipynb) | Which model forecasts variance best? EWMA, GARCH(1,1)-n/t, GJR-GARCH-t, EGARCH-t and log-HAR compared in a strict walk-forward design (expanding window, monthly re-estimation, ~8.5 years out-of-sample) under QLIKE/MSE with Diebold–Mariano tests. |
-| [`03_var_backtesting.ipynb`](notebooks/03_var_backtesting.ipynb) | Do the forecasts survive as *risk models*? One-day 95%/99% VaR tested with Kupiec and Christoffersen coverage tests, a diagnosis of two instructive failures, and the fix: filtered historical simulation. |
+| [`01_stylized_facts.ipynb`](notebooks/01_stylized_facts.ipynb) | What does S&P 500 volatility look like? Extreme days happen far more often than a normal distribution predicts, calm and turbulent periods come in long streaks, and market drops raise volatility more than rallies do. Also: why the daily high–low range measures variance better than squared returns. |
+| [`02_volatility_models.ipynb`](notebooks/02_volatility_models.ipynb) | Which model predicts tomorrow's variance best? EWMA, GARCH(1,1), GJR-GARCH, EGARCH and HAR compared in a walk-forward setup: each model only ever sees past data, is re-fit monthly, and is scored on ~8.5 years of unseen data. |
+| [`03_var_backtesting.ipynb`](notebooks/03_var_backtesting.ipynb) | Are the forecasts good enough for risk management? Each forecast becomes a one-day Value-at-Risk limit (a loss threshold that should only be breached 5% or 1% of days), and statistical tests check whether breaches happen as rarely — and as randomly — as they should. Two models fail in instructive ways, and one fix repairs both. |
 
 ## Headline results
 
-- **Asymmetry is real information.** GJR-t and EGARCH-t beat symmetric GARCH-t on
-  out-of-sample QLIKE with Diebold–Mariano p-values < 0.01; the estimated news impact
-  curves show negative shocks moving next-day variance several times more than
-  positive ones.
-- **HAR wins the point-forecast contest but fails VaR out of the box** — range-based
-  variance is blind to overnight gaps, so its VaR band is systematically too tight
-  (~9% hit rate at the 5% level). A single no-look-ahead scaling constant
-  (mean r² / mean Parkinson variance ≈ 1.45) reconciles the two.
-- **Every parametric quantile — normal *and* Student-t — under-covers at the 1%
-  level** over this crisis-rich window (2018 volmageddon, COVID, 2022). Symmetric
-  tails cannot match negatively skewed standardized residuals.
-- **Filtered historical simulation fixes the tail.** Re-estimating the empirical
-  quantile of standardized residuals at every refit brings exceedance counts within
-  sampling error at both levels; **GJR-t + FHS** is the only model passing every
-  coverage test at every level.
+- **Bad news moves volatility more than good news.** Models that let drops and
+  rallies affect volatility differently (GJR, EGARCH) forecast significantly
+  better than the symmetric GARCH — the difference is large enough that it is
+  very unlikely to be luck (p < 0.01).
+- **The most accurate forecaster fails the risk test out of the box.** HAR wins
+  the forecasting contest, but it is built on intraday high–low ranges, which
+  miss overnight gaps. Its risk limits end up too tight: breached on ~9% of
+  days instead of the target 5%. A single scaling constant, estimated without
+  peeking at future data, closes the gap.
+- **Standard distributions underestimate the worst days.** Both the normal and
+  the Student-t assumption produce too many breaches at the 1% level over this
+  period (which includes the 2018 "volmageddon", COVID and 2022) — real crash
+  days are more skewed to the downside than either distribution allows.
+- **Letting the model learn from its own past errors fixes the tail.** Filtered
+  historical simulation — setting the risk limit from the empirical distribution
+  of the model's past standardized errors instead of a textbook formula — brings
+  breach counts back in line. **GJR-t + FHS** is the only setup that passes
+  every coverage test at both risk levels.
 
 ![Walk-forward volatility forecasts through the COVID crash](figures/oos_forecasts_covid.png)
 
 ## Methods
 
-- **Data:** daily OHLC bars for `^GSPC` via [yfinance](https://github.com/ranaroussi/yfinance),
-  cached locally on first run (`data/`, git-ignored).
-- **Forecasting protocol:** one-day-ahead conditional variance; parameters re-estimated
-  every 21 trading days on an expanding window; between refits, fixed parameters filter
-  newly observed returns. No forecast uses information from its own day or later.
-- **Evaluation:** QLIKE and variance-scale MSE against the Parkinson (1980) range
-  proxy; Diebold–Mariano tests with Newey–West long-run variance.
-- **Risk:** VaR from model-implied quantiles (standardized-t or normal) and from
-  filtered historical simulation; Kupiec proportion-of-failures, Christoffersen
-  independence and joint conditional-coverage tests.
+- **Data:** daily open/high/low/close prices for `^GSPC` via
+  [yfinance](https://github.com/ranaroussi/yfinance), cached locally on first
+  run (`data/`, git-ignored).
+- **Forecasting protocol:** one-day-ahead variance forecasts. Parameters are
+  re-estimated every 21 trading days on an expanding window of past data; no
+  forecast ever uses information from its own day or later.
+- **Evaluation:** forecasts are scored against the Parkinson (1980) high–low
+  range estimate of realized variance, using QLIKE and squared-error loss;
+  Diebold–Mariano tests check whether differences between models are
+  statistically significant.
+- **Risk:** one-day 95% and 99% VaR, from model-implied quantiles (normal or
+  Student-t) and from filtered historical simulation; backtested with the
+  Kupiec and Christoffersen coverage tests.
 
 ## Quickstart
 
@@ -60,7 +68,7 @@ uv run jupyter lab notebooks/
 ```
 
 Run the notebooks in order — `02` writes the out-of-sample forecast panel that `03`
-consumes. Price data download automatically on first use.
+consumes. Price data downloads automatically on first use.
 
 ## Repository layout
 
